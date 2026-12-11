@@ -8,6 +8,12 @@ The Resume page is an online summary, not a copy of the approved V9 PDF. The ori
 
 No framework, analytics, tracking scripts, or external fonts.
 
-## Interface refresh
+## Motion enhancements
 
-The portfolio uses a dependency-free adaptation of the [21st.dev Bento Grid community component](https://21st.dev/@my/components/bento-grid) (Kara UI): responsive bento cards, cursor-relative spotlights, hover transitions and scroll-entry motion. The existing full case studies, standalone URLs, gallery assets and model remain intact. Search, category filters, a keyboard command dialog (Ctrl/⌘ K), theme persistence, gallery navigation and reduced-motion support are implemented in native browser APIs.
+The original editorial layout remains unchanged. Native browser animations adapt the following 21st.dev community component patterns without introducing a framework or modifying page markup:
+
+- [Reveal](https://21st.dev/@asanshay/components/reveal): staggered entrance and viewport fade/blur transitions.
+- [Underline Link](https://21st.dev/@balick/components/underline-link): hover/focus underline transitions.
+- [Bento Grid](https://21st.dev/@my/components/bento-grid): cursor-relative radial spotlight on the existing project rows only.
+
+Images, buttons, the existing image dialog and model bar have subtle transitions. Animation respects reduced-motion preferences; all content remains available without JavaScript.

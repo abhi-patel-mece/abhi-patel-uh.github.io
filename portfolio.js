@@ -1,203 +1,94 @@
-/* Progressive enhancements: all pages and case-study links work without JS. */
-const $ = (q, root = document) => root.querySelector(q);
-const $$ = (q, root = document) => [...root.querySelectorAll(q)];
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const root = document.documentElement;
-const themeButton = $('.theme-button');
-function syncTheme() {
-  const light = root.dataset.theme === 'light';
-  if (themeButton) {
-    themeButton.textContent = light ? '☾' : '☀';
-    themeButton.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
+document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));document.querySelectorAll('[data-category]').forEach(x=>x.hidden=b.dataset.filter!=='all'&&!x.dataset.category.split(' ').includes(b.dataset.filter));}));document.querySelectorAll('figure.optional').forEach(f=>{const i=f.querySelector('img');if(!i)return;i.addEventListener('load',()=>{f.hidden=false;});i.addEventListener('error',()=>{f.hidden=true;});i.loading='eager';if(i.dataset.src)i.src=i.dataset.src;if(i.complete&&i.naturalWidth>0)f.hidden=false;});const dlg=document.querySelector('dialog');if(dlg&&typeof dlg.showModal==='function'){document.querySelectorAll('[data-zoom]').forEach(a=>a.addEventListener('click',e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();const img=dlg.querySelector('img');img.src=a.href;img.alt=a.querySelector('img')?.alt||'';dlg.querySelector('p').textContent=a.closest('figure')?.querySelector('figcaption')?.textContent||'';dlg.showModal();}));dlg.querySelector('button').addEventListener('click',()=>dlg.close());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});}const range=document.querySelector('#clearance');if(range){const update=()=>{const h=Number(range.value),ratio=(10/h)**3;document.querySelector('#hvalue').textContent=h+' mm';document.querySelector('#ratio').textContent=ratio.toFixed(2)+'×';document.querySelector('#pressurebar').style.width=Math.min(100,ratio/8*100)+'%';};range.addEventListener('input',update);update();}
+document.querySelector('#print-resume')?.addEventListener('click',()=>window.print());
+// Motion-only layer: 21st.dev Reveal (staggered blur/fade) and Bento Grid
+// pointer spotlight, adapted to the existing DOM with no framework dependency.
+// Content is never concealed before JS loads, and reduced motion is respected.
+;(() => {
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  if (motion.matches) return;
+  const ease = 'cubic-bezier(.22,.61,.36,1)';
+  const pending = new Set();
+  const animations = new Set();
+  let observer;
+  function reveal(element, delay = 0, distance = 12) {
+    if (!element || motion.matches || typeof element.animate !== 'function') return;
+    const animation = element.animate(
+      [{opacity:.28, transform:`translateY(${distance}px)`, filter:'blur(2px)'},
+       {opacity:1, transform:'translateY(0)', filter:'blur(0)'}],
+      {duration:480, delay, easing:ease, fill:'backwards'}
+    );
+    animations.add(animation);
+    animation.finished.then(() => animations.delete(animation), () => animations.delete(animation));
   }
-  $('meta[name="theme-color"]')?.setAttribute('content', light ? '#f5f7fa' : '#10151c');
-}
-themeButton?.addEventListener('click', () => {
-  root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-  try { localStorage.setItem('portfolio-theme', root.dataset.theme); } catch {}
-  syncTheme();
-});
-syncTheme();
+  function stop() {
+    observer?.disconnect();
+    pending.clear();
+    for (const animation of animations) animation.cancel();
+    animations.clear();
+  }
+  motion.addEventListener?.('change', event => { if (event.matches) stop(); });
+  addEventListener('beforeprint', stop);
 
-// 21st.dev / Kara UI Bento Grid pattern: pointer-tracking radial spotlight.
-if (matchMedia('(hover: hover) and (pointer: fine)').matches && !reducedMotion.matches) {
-  $$('.spotlight').forEach(tile => tile.addEventListener('pointermove', event => {
-    const bounds = tile.getBoundingClientRect();
-    tile.style.setProperty('--mx', (event.clientX - bounds.left) + 'px');
-    tile.style.setProperty('--my', (event.clientY - bounds.top) + 'px');
-  }));
-}
-const filters = $$('[data-filter]');
-const tiles = $$('.project-tile');
-const query = $('#project-search');
-const filterStatus = $('.filter-status');
-let category = 'all';
-function applyFilters() {
-  const search = (query?.value || '').toLowerCase().trim();
-  let count = 0;
-  tiles.forEach(tile => {
-    const match = (category === 'all' || tile.dataset.category.split(' ').includes(category)) &&
-      search.split(/\s+/).every(word => tile.dataset.search.toLowerCase().includes(word));
-    tile.hidden = !match;
-    if (match) count++;
-  });
-  if (filterStatus) filterStatus.textContent = count === 0 ? 'No matching projects. Try another search or category.' : count + ' of ' + tiles.length + ' projects';
-}
-filters.forEach(button => button.addEventListener('click', () => {
-  category = button.dataset.filter;
-  filters.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-  applyFilters();
-}));
-query?.addEventListener('input', applyFilters);
-applyFilters();
-
-// Scroll progress and active standalone case-study section.
-const progress = document.createElement('div');
-progress.className = 'reading-progress';
-progress.setAttribute('aria-hidden', 'true');
-document.body.prepend(progress);
-const tocLinks = $$('.toc a[href^="#"]');
-function updateScroll() {
-  const max = root.scrollHeight - innerHeight;
-  progress.style.width = (max > 0 ? Math.min(100, scrollY / max * 100) : 0) + '%';
-  let active;
-  tocLinks.forEach(link => {
-    if (document.getElementById(link.hash.slice(1))?.getBoundingClientRect().top <= 180) active = link;
-  });
-  tocLinks.forEach(link => link.classList.toggle('active', link === active));
-}
-let scheduled = false;
-addEventListener('scroll', () => {
-  if (scheduled) return;
-  scheduled = true;
-  requestAnimationFrame(() => { updateScroll(); scheduled = false; });
-}, {passive:true});
-addEventListener('resize', updateScroll);
-updateScroll();
-if ('IntersectionObserver' in window && !reducedMotion.matches) {
-  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      entry.target.classList.add('reveal-shown');
-      entry.target.classList.remove('reveal-pending');
-      observer.unobserve(entry.target);
+  // First-visit hero/intro sequences. Do not animate the page in response to
+  // deep links into long case studies; preserve the exact scroll destination.
+  if (!location.hash) {
+    const hero = document.querySelector('.hero');
+    if (hero) {
+      [...hero.querySelectorAll(':scope > div > .eyebrow, :scope > div > h1, :scope > div > p:not(.eyebrow), :scope > div > .actions')]
+        .forEach((node,index) => reveal(node, index * 65, 12));
+      reveal(hero.querySelector('figure'), 120, 14);
+    } else {
+      const intro = document.querySelector('.intro-block,.case-top,.case-title');
+      if (intro) reveal(intro, 0, 9);
     }
-  }), {threshold:.06});
-  $$('.stat, .project-tile, .experience-panel').forEach(element => {
-    if (element.getBoundingClientRect().top > innerHeight) {
-      element.classList.add('reveal-pending');
-      observer.observe(element);
-    }
-  });
-}
-
-// Original image zoom, now with a keyboard-navigable set of images.
-$$('figure.optional').forEach(figure => {
-  const image = $('img', figure);
-  if (!image) return;
-  image.addEventListener('load', () => { figure.hidden = false; });
-  image.addEventListener('error', () => { figure.hidden = true; });
-  if (image.dataset.src) image.src = image.dataset.src;
-});
-const lightbox = $('dialog[aria-label="Enlarged project image"]');
-const zoomLinks = $$('[data-zoom]');
-if (lightbox && typeof lightbox.showModal === 'function') {
-  let current = 0;
-  const controls = document.createElement('div');
-  controls.className = 'lightbox-controls';
-  controls.innerHTML = '<button type="button" aria-label="Previous image">← Previous</button><p aria-live="polite"></p><button type="button" aria-label="Next image">Next →</button>';
-  lightbox.append(controls);
-  const buttons = $$('button', controls);
-  function displayImage(index) {
-    current = (index + zoomLinks.length) % zoomLinks.length;
-    const anchor = zoomLinks[current];
-    const image = $('img', lightbox);
-    image.src = anchor.href;
-    image.alt = $('img', anchor)?.alt || '';
-    $('p', lightbox).textContent = anchor.closest('figure')?.querySelector('figcaption')?.textContent || image.alt;
-    $('p', controls).textContent = (current + 1) + ' / ' + zoomLinks.length;
-    controls.hidden = zoomLinks.length < 2;
   }
-  zoomLinks.forEach((anchor, index) => anchor.addEventListener('click', event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault(); displayImage(index); lightbox.showModal();
-  }));
-  buttons[0].addEventListener('click', () => displayImage(current - 1));
-  buttons[1].addEventListener('click', () => displayImage(current + 1));
-  $('button', lightbox).addEventListener('click', () => lightbox.close());
-  lightbox.addEventListener('click', event => { if (event.target === lightbox) lightbox.close(); });
-  lightbox.addEventListener('keydown', event => {
-    if (event.key === 'ArrowLeft') { event.preventDefault(); displayImage(current - 1); }
-    if (event.key === 'ArrowRight') { event.preventDefault(); displayImage(current + 1); }
-  });
-}
 
-// Quick navigation: searchable command dialog, available from any page.
-const destinations = [
-  ['Home','index.html'], ['All projects','projects.html'], ['Experience & education','experience.html'],
-  ['Resume','resume.html'], ['Contact','about.html'],
-  ['HALO-8 helmet drying station','projects.html#helmet-dryer'],
-  ['Claw-and-ramp collection robot','projects.html#collection-robot'],
-  ['Bracket finite element analysis','projects.html#bracket-fea'],
-  ['Press-fit design and load test','projects.html#press-fit'],
-  ['Lighting retrofit at 1111 Main','projects.html#lighting-retrofit'],
-  ['Multi-floor workstation replacement','projects.html#workstations'],
-  ['Stormflow through Brays Bayou','projects.html#stormflow'],
-  ['Laboratory instrumentation and validation','projects.html#laboratory']
-];
-const command = document.createElement('dialog');
-command.className = 'command-dialog';
-command.setAttribute('aria-label', 'Quick navigation');
-command.innerHTML = '<div class="visual-top"><span>QUICK NAVIGATION</span><button type="button" aria-label="Close quick navigation">Esc ×</button></div><input type="search" placeholder="Jump to a page or project…" aria-label="Search navigation"><p class="meta">Pages &amp; case studies</p><div class="command-results"></div>';
-const resultList = $('.command-results', command);
-destinations.forEach(([name, href]) => {
-  const link = document.createElement('a');
-  link.href = href;
-  link.textContent = name + ' ↗';
-  resultList.append(link);
-});
-const empty = document.createElement('p');
-empty.textContent = 'No matching destinations.';
-empty.hidden = true;
-resultList.append(empty);
-document.body.append(command);
-const commandInput = $('input', command);
-function filterCommands() {
-  const search = commandInput.value.trim().toLowerCase();
-  let count = 0;
-  $$('a', command).forEach(link => { link.hidden = !link.textContent.toLowerCase().includes(search); if (!link.hidden) count++; });
-  empty.hidden = count > 0;
-}
-function openCommand() {
-  if (typeof command.showModal !== 'function' || command.open || lightbox?.open) return;
-  commandInput.value = ''; filterCommands(); command.showModal(); commandInput.focus();
-}
-$('.command-trigger')?.addEventListener('click', openCommand);
-$('button', command).addEventListener('click', () => command.close());
-command.addEventListener('click', event => { if (event.target === command || event.target.closest('a')) command.close(); });
-commandInput.addEventListener('input', filterCommands);
-command.addEventListener('keydown', event => {
-  const visible = $$('a:not([hidden])', command);
-  if (event.key === 'Enter' && document.activeElement === commandInput && visible.length) { event.preventDefault(); visible[0].click(); }
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    const index = visible.indexOf(document.activeElement);
-    const next = index + (event.key === 'ArrowDown' ? 1 : -1);
-    (visible[next] || commandInput).focus();
+  if ('IntersectionObserver' in window) {
+    observer = new IntersectionObserver(entries => {
+      let index = 0;
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        pending.delete(entry.target);
+        // Avoid animating an already visible target while using a jump link.
+        if (entry.target.matches(':focus-within,:target')) continue;
+        reveal(entry.target, Math.min(index++ * 50, 120));
+      }
+    }, {threshold:0, rootMargin:'0px 0px -30px 0px'});
+    // Keep long articles themselves stationary; reveal their constituent
+    // headers, figures, and short sections as the reader reaches them.
+    const selector = [
+      '.section-head','.work-row','main > .section','main > .columns > section',
+      '.expanded-heading','.project-facts','.expanded-body > section > h3',
+      '.expanded-body .gallery > figure','.expanded-body .model','.expanded-body .chart',
+      '.case-body > section > h2','.case-body .gallery > figure',
+      '.case-body .model','.skills > div','.resume-document > section > h2'
+    ].join(',');
+    document.querySelectorAll(selector).forEach(element => {
+      // Animate only elements entering from below, not visible or above.
+      if (element.getBoundingClientRect().top > innerHeight - 15) {
+        pending.add(element);
+        observer.observe(element);
+      }
+    });
+    // A keyboard user may focus something before scrolling; avoid hiding it.
+    document.addEventListener('focusin', event => {
+      for (const element of pending) {
+        if (element.contains(event.target)) {
+          observer.unobserve(element); pending.delete(element);
+        }
+      }
+    });
   }
-});
-addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openCommand(); }
-});
 
-// Existing engineering model and print functionality are retained.
-const range = $('#clearance');
-if (range) {
-  const update = () => {
-    const h = Number(range.value), ratio = (10 / h) ** 3;
-    $('#hvalue').textContent = h + ' mm';
-    $('#ratio').textContent = ratio.toFixed(2) + '×';
-    $('#pressurebar').style.width = Math.min(100, ratio / 8 * 100) + '%';
-  };
-  range.addEventListener('input', update); update();
-}
-$('#print-resume')?.addEventListener('click', () => window.print());
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.querySelectorAll('.work-row').forEach(row => {
+      row.addEventListener('pointermove', event => {
+        if (motion.matches) return;
+        const bounds = row.getBoundingClientRect();
+        row.style.setProperty('--pointer-x', (event.clientX - bounds.left) + 'px');
+        row.style.setProperty('--pointer-y', (event.clientY - bounds.top) + 'px');
+      }, {passive:true});
+    });
+  }
+})();
